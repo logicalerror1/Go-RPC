@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Haystack File System</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; }
+    h1 { margin-bottom: 0.25rem; }
+    .card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+    input, button { padding: 0.5rem 0.75rem; font-size: 0.95rem; }
+    button { cursor: pointer; background: #2563eb; color: #fff; border: none; border-radius: 6px; }
+    button.danger { background: #dc2626; }
+    pre { background: #f3f4f6; padding: 0.75rem; border-radius: 6px; overflow-x: auto; }
+    img { max-width: 100%; margin-top: 0.75rem; border-radius: 6px; border: 1px solid #e5e7eb; }
+  </style>
+</head>
+<body>
+  <h1>Haystack File System</h1>
+  <p>NGINX &rarr; Go Directory (MySQL + Redis) &rarr; Go Photo Store (Volume + Redis)</p>
+
+  <div class="card">
+    <h3>1. Upload Photo</h3>
+    <input type="file" id="fileInput" accept="image/*" />
+    <button onclick="uploadPhoto()">Upload</button>
+    <pre id="uploadResult">No upload yet.</pre>
+  </div>
+
+  <div class="card">
+    <h3>2. View / Delete Photo</h3>
+    <input type="text" id="photoIdInput" placeholder="Enter photo_id" style="width: 320px;" />
+    <button onclick="loadPhoto()">Load</button>
+    <button class="danger" onclick="deletePhoto()">Delete</button>
+    <pre id="viewStatus">Idle.</pre>
+    <img id="preview" style="display:none;" />
+  </div>
+
+  <script>
+    async function uploadPhoto() {
+      const file = document.getElementById('fileInput').files[0];
+      if (!file) return alert('Select a file first');
+      const form = new FormData();
+      form.append('file', file);
+      const res = await fetch('/upload', { method: 'POST', body: form });
+      const text = await res.text();
+      document.getElementById('uploadResult').textContent = text;
+      try {
+        const json = JSON.parse(text);
+        if (json.photo_id) document.getElementById('photoIdInput').value = json.photo_id;
+      } catch {}
+    }
+
+    async function loadPhoto() {
+      const id = document.getElementById('photoIdInput').value.trim();
+      if (!id) return alert('Enter a photo_id');
+      const res = await fetch('/photos/' + encodeURIComponent(id));
+      const dirCache = res.headers.get('X-Dir-Cache') || 'N/A';
+      const storeCache = res.headers.get('X-Store-Cache') || 'N/A';
+      const img = document.getElementById('preview');
+      if (!res.ok) {
+        img.style.display = 'none';
+        document.getElementById('viewStatus').textContent = `Error ${res.status}: ${await res.text()}`;
+        return;
+      }
+      const blob = await res.blob();
+      img.src = URL.createObjectURL(blob);
+      img.style.display = 'block';
+      document.getElementById('viewStatus').textContent =
+        `Status: ${res.status} | X-Dir-Cache: ${dirCache} | X-Store-Cache: ${storeCache}`;
+    }
+
+    async function deletePhoto() {
+      const id = document.getElementById('photoIdInput').value.trim();
+      if (!id) return alert('Enter a photo_id');
+      const res = await fetch('/photos/' + encodeURIComponent(id), { method: 'DELETE' });
+      document.getElementById('preview').style.display = 'none';
+      document.getElementById('viewStatus').textContent = `Delete status: ${res.status}`;
+    }
+  </script>
+
+</body>
+</html>
